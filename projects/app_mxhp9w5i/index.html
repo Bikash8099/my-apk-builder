@@ -1,0 +1,697 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>APK Forge &amp; OTA Studio</title>
+  <style>
+    :root {
+      --bg: #0b0f19;
+      --card: #131a2a;
+      --card-2: #1a2338;
+      --border: #26324d;
+      --primary: #3b82f6;
+      --primary-hover: #2563eb;
+      --accent: #10b981;
+      --warn: #f59e0b;
+      --danger: #ef4444;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { background: var(--bg); color: var(--text); min-height: 100vh; padding-bottom: 84px; }
+    header {
+      background: linear-gradient(135deg, #111827, #1e293b);
+      padding: 18px 16px;
+      border-bottom: 1px solid var(--border);
+      position: sticky; top: 0; z-index: 20;
+    }
+    header h1 { font-size: 18px; font-weight: 700; display: flex; align-items: center; gap: 8px; }
+    header p { font-size: 12px; color: var(--muted); margin-top: 3px; }
+    .badge {
+      font-size: 10px; background: rgba(59,130,246,0.2); color: #60a5fa;
+      border: 1px solid rgba(59,130,246,0.4); padding: 2px 7px; border-radius: 99px;
+    }
+    .container { max-width: 640px; margin: 0 auto; padding: 14px; }
+    .card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 14px;
+      padding: 16px; margin-bottom: 14px;
+    }
+    .card h2 { font-size: 15px; margin-bottom: 12px; color: #e2e8f0; display: flex; justify-content: space-between; align-items: center; }
+    label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 5px; margin-top: 11px; }
+    input[type="text"], input[type="password"], input[type="number"], textarea, select {
+      width: 100%; background: var(--card-2); border: 1px solid var(--border);
+      color: var(--text); padding: 10px 12px; border-radius: 10px; font-size: 14px; outline: none;
+    }
+    input:focus, textarea:focus { border-color: var(--primary); }
+    textarea { min-height: 110px; font-family: monospace; font-size: 12px; resize: vertical; }
+    .file-box {
+      border: 1.5px dashed #3b82f6; background: rgba(59,130,246,0.06);
+      border-radius: 12px; padding: 16px; text-align: center; cursor: pointer; margin-top: 6px;
+    }
+    .file-box input { display: none; }
+    .file-box strong { display: block; font-size: 14px; color: #93c5fd; }
+    .file-box span { font-size: 11px; color: var(--muted); }
+    .btn {
+      width: 100%; padding: 12px; border: none; border-radius: 10px; font-size: 14px;
+      font-weight: 600; cursor: pointer; margin-top: 14px; transition: 0.15s;
+    }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-primary:active { background: var(--primary-hover); transform: scale(0.99); }
+    .btn-accent { background: var(--accent); color: #052e16; }
+    .btn-outline { background: transparent; border: 1px solid var(--border); color: var(--text); }
+    .btn-sm { padding: 8px 10px; font-size: 12px; margin-top: 8px; width: auto; display: inline-block; }
+    .row { display: flex; gap: 10px; }
+    .row > div { flex: 1; }
+    .status-box {
+      margin-top: 12px; padding: 11px; border-radius: 10px; font-size: 12px;
+      background: var(--card-2); border: 1px solid var(--border); display: none; line-height: 1.5;
+    }
+    .status-box.show { display: block; }
+    .project-item {
+      background: var(--card-2); border: 1px solid var(--border); border-radius: 12px;
+      padding: 13px; margin-bottom: 10px;
+    }
+    .project-top { display: flex; justify-content: space-between; align-items: flex-start; }
+    .project-title { font-weight: 700; font-size: 15px; }
+    .project-meta { font-size: 11px; color: var(--muted); margin-top: 3px; font-family: monospace; }
+    .project-actions { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+    .nav {
+      position: fixed; bottom: 0; left: 0; right: 0; background: #0f1523;
+      border-top: 1px solid var(--border); display: flex; z-index: 30;
+    }
+    .nav button {
+      flex: 1; padding: 12px 6px; background: none; border: none; color: var(--muted);
+      font-size: 12px; font-weight: 600; cursor: pointer;
+    }
+    .nav button.active { color: #60a5fa; border-top: 2px solid #3b82f6; background: rgba(59,130,246,0.07); }
+    .tab { display: none; }
+    .tab.active { display: block; }
+    .modal-bg {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.75); display: none;
+      align-items: center; justify-content: center; padding: 16px; z-index: 50;
+    }
+    .modal-bg.open { display: flex; }
+    .modal {
+      background: var(--card); border: 1px solid var(--border); border-radius: 14px;
+      width: 100%; max-width: 500px; padding: 16px; max-height: 90vh; overflow-y: auto;
+    }
+    .pill-green { background: rgba(16,185,129,0.18); color: #34d399; padding: 2px 8px; border-radius: 99px; font-size: 11px; }
+    a.dl-link {
+      display: inline-block; margin-top: 8px; background: var(--accent); color: #042f1a;
+      padding: 8px 12px; border-radius: 8px; text-decoration: none; font-weight: 700; font-size: 12px;
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>APK Forge Studio <span class="badge">OTA + APK Builder</span></h1>
+  <p>index.html ko APK me convert karein aur baad me live upgrade karein</p>
+</header>
+
+<div class="container">
+
+  <!-- TAB 1: CREATE APK -->
+  <div id="tab-build" class="tab active">
+    <div class="card">
+      <h2>Naya Android App Banayein <span class="pill-green">Auto-OTA Ready</span></h2>
+
+      <label>1. Apni index.html File Select Karein</label>
+      <div class="file-box" onclick="document.getElementById('htmlFile').click()">
+        <input type="file" id="htmlFile" accept=".html,.htm" onchange="handleFileSelect(event)" />
+        <strong id="fileLabel">+ index.html File Choose Karein</strong>
+        <span>Ya neeche direct HTML code paste karein</span>
+      </div>
+
+      <label>HTML Source Code (Auto-filled ya Edit karein)</label>
+      <textarea id="htmlCode" placeholder="<!DOCTYPE html><html><body><h1>Hello App</h1></body></html>"></textarea>
+
+      <div class="row">
+        <div>
+          <label>App Name</label>
+          <input type="text" id="appName" placeholder="My Smart App" />
+        </div>
+        <div>
+          <label>Version Code</label>
+          <input type="number" id="versionCode" value="1" min="1" />
+        </div>
+      </div>
+
+      <label>Package Name (Unique ID)</label>
+      <input type="text" id="packageName" placeholder="com.myapp.studio01" />
+
+      <button class="btn btn-primary" onclick="createAndBuildApp()">Build Signed APK + Enable Live Upgrade</button>
+      <div id="buildStatus" class="status-box"></div>
+    </div>
+  </div>
+
+  <!-- TAB 2: MY APPS & UPGRADE -->
+  <div id="tab-apps" class="tab">
+    <div class="card">
+      <h2>Mere Banaye Hue Apps <span id="appCount" class="badge">0 Apps</span></h2>
+      <p style="font-size:12px;color:var(--muted);margin-bottom:12px;">
+        Kisi bhi app ko bina reinstall kiye <b>Live OTA Update</b> karein ya naya <b>v2 APK</b> build karein.
+      </p>
+      <div id="projectList"></div>
+    </div>
+  </div>
+
+  <!-- TAB 3: CLOUD ENGINE SETUP -->
+  <div id="tab-settings" class="tab">
+    <div class="card">
+      <h2>Cloud APK Engine Setup (GitHub)</h2>
+      <p style="font-size:12px;color:var(--muted);line-height:1.5;">
+        APK compile karne aur Live OTA updates host karne ke liye apna free GitHub repository connect karein.
+      </p>
+
+      <label>GitHub Username</label>
+      <input type="text" id="ghUser" placeholder="e.g. bikashdev" />
+
+      <label>Repository Name (Public repo recommended for free OTA)</label>
+      <input type="text" id="ghRepo" placeholder="e.g. my-apk-builder" />
+
+      <label>GitHub Personal Access Token (repo + workflow scope)</label>
+      <input type="password" id="ghToken" placeholder="ghp_xxxxxxxxxxxxxxxxxxxx" />
+
+      <button class="btn btn-primary" onclick="saveSettings()">Save Settings</button>
+      <button class="btn btn-accent" onclick="installWorkflowEngine()">1-Click Setup APK Build Engine in Repo</button>
+      <div id="setupStatus" class="status-box"></div>
+    </div>
+  </div>
+
+</div>
+
+<!-- UPGRADE MODAL -->
+<div id="upgradeModal" class="modal-bg">
+  <div class="modal">
+    <h2 id="modalTitle">Upgrade App</h2>
+    <p id="modalSub" style="font-size:12px;color:var(--muted);margin-top:4px;"></p>
+
+    <label>Updated index.html File Choose Karein</label>
+    <div class="file-box" onclick="document.getElementById('upgradeFile').click()">
+      <input type="file" id="upgradeFile" accept=".html,.htm" onchange="handleUpgradeFile(event)" />
+      <strong id="upgradeFileLabel">+ Nayi index.html Select Karein</strong>
+      <span>Purana code neeche loaded hai, aap directly edit bhi kar sakte hain</span>
+    </div>
+
+    <label>Updated HTML Code</label>
+    <textarea id="upgradeHtmlCode"></textarea>
+
+    <label>App Name (Sirf Full APK Rebuild ke liye)</label>
+    <input type="text" id="upgradeAppName" />
+
+    <button class="btn btn-accent" onclick="pushLiveOtaUpdate()">Push Live OTA Update (Bina Reinstall Kiye)</button>
+    <button class="btn btn-primary" onclick="rebuildUpgradedApk()">Build Upgraded APK (vNext Download)</button>
+    <button class="btn btn-outline" onclick="closeModal()">Cancel</button>
+    <div id="upgradeStatus" class="status-box"></div>
+  </div>
+</div>
+
+<nav class="nav">
+  <button class="active" onclick="switchTab('build', this)">+ Build APK</button>
+  <button onclick="switchTab('apps', this)">My Apps &amp; Upgrade</button>
+  <button onclick="switchTab('settings', this)">Cloud Setup</button>
+</nav>
+
+<script>
+  let activeUpgradeId = null;
+
+  const WORKFLOW_YAML = `name: Build Signed OTA APK
+on:
+  workflow_dispatch:
+    inputs:
+      project_id:
+        required: true
+      app_name:
+        required: true
+      package_name:
+        required: true
+      version_code:
+        required: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Build & Sign Android APK
+        run: |
+          set -e
+          BUILD_TOOLS=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)
+          PLATFORM=$(ls -d "$ANDROID_HOME"/platforms/* | sort -V | tail -n 1)
+          PKG="\${{ inputs.package_name }}"
+          PKG_PATH=$(echo "$PKG" | tr '.' '/')
+          PROJ="\${{ inputs.project_id }}"
+          APP_NAME="\${{ inputs.app_name }}"
+          VER="\${{ inputs.version_code }}"
+          REPO="\${{ github.repository }}"
+          OTA_URL="https://raw.githubusercontent.com/$REPO/main/projects/$PROJ/version.json"
+
+          mkdir -p build/src/$PKG_PATH build/assets build/res/values build/obj build/dex build/gen releases keystore
+
+          if [ ! -f keystore/release.keystore ]; then
+            keytool -genkeypair -v -keystore keystore/release.keystore -alias appkey \
+              -keyalg RSA -keysize 2048 -validity 10000 -storepass android123 -keypass android123 \
+              -dname "CN=APKForge, OU=Mobile, O=Studio, L=India, S=Assam, C=IN"
+          fi
+
+          cp "projects/$PROJ/index.html" build/assets/index.html
+
+          cat <<EOF > build/AndroidManifest.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android"
+              package="$PKG"
+              android:versionCode="$VER"
+              android:versionName="1.$VER">
+              <uses-sdk android:minSdkVersion="21" android:targetSdkVersion="34" />
+              <uses-permission android:name="android.permission.INTERNET" />
+              <application android:label="$APP_NAME" android:usesCleartextTraffic="true" android:theme="@android:style/Theme.NoTitleBar">
+                  <activity android:name=".MainActivity" android:exported="true" android:configChanges="orientation|screenSize|keyboardHidden">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.LAUNCHER" />
+                      </intent-filter>
+                  </activity>
+              </application>
+          </manifest>
+          EOF
+
+          cat <<EOF > build/src/$PKG_PATH/MainActivity.java
+          package $PKG;
+
+          import android.app.Activity;
+          import android.content.Context;
+          import android.content.SharedPreferences;
+          import android.os.Bundle;
+          import android.webkit.WebSettings;
+          import android.webkit.WebView;
+          import android.webkit.WebViewClient;
+          import android.widget.Toast;
+          import org.json.JSONObject;
+          import java.io.BufferedReader;
+          import java.io.File;
+          import java.io.FileOutputStream;
+          import java.io.InputStreamReader;
+          import java.net.HttpURLConnection;
+          import java.net.URL;
+          import java.nio.charset.StandardCharsets;
+
+          public class MainActivity extends Activity {
+              private WebView webView;
+              private static final String VERSION_URL = "$OTA_URL";
+              private static final int BUILT_IN_VERSION = $VER;
+
+              @Override
+              protected void onCreate(Bundle savedInstanceState) {
+                  super.onCreate(savedInstanceState);
+                  webView = new WebView(this);
+                  setContentView(webView);
+
+                  WebSettings s = webView.getSettings();
+                  s.setJavaScriptEnabled(true);
+                  s.setDomStorageEnabled(true);
+                  s.setAllowFileAccess(true);
+                  s.setDatabaseEnabled(true);
+                  webView.setWebViewClient(new WebViewClient());
+
+                  loadLocalOrAsset();
+                  checkOtaUpdate();
+              }
+
+              private void loadLocalOrAsset() {
+                  File localHtml = new File(getFilesDir(), "index.html");
+                  if (localHtml.exists()) {
+                      webView.loadUrl("file://" + localHtml.getAbsolutePath());
+                  } else {
+                      webView.loadUrl("file:///android_asset/index.html");
+                  }
+              }
+
+              private void checkOtaUpdate() {
+                  new Thread(() -> {
+                      try {
+                          HttpURLConnection c = (HttpURLConnection) new URL(VERSION_URL + "?t=" + System.currentTimeMillis()).openConnection();
+                          c.setConnectTimeout(10000);
+                          c.setReadTimeout(10000);
+                          if (c.getResponseCode() != 200) return;
+
+                          BufferedReader br = new BufferedReader(new InputStreamReader(c.getInputStream(), StandardCharsets.UTF_8));
+                          StringBuilder sb = new StringBuilder();
+                          String line;
+                          while ((line = br.readLine()) != null) sb.append(line);
+                          br.close();
+
+                          JSONObject json = new JSONObject(sb.toString());
+                          int remoteVer = json.getInt("version");
+                          String htmlUrl = json.getString("html_url");
+
+                          SharedPreferences prefs = getSharedPreferences("ota_store", Context.MODE_PRIVATE);
+                          int currentVer = prefs.getInt("ver", BUILT_IN_VERSION);
+
+                          if (remoteVer > currentVer) {
+                              HttpURLConnection hc = (HttpURLConnection) new URL(htmlUrl + "?t=" + System.currentTimeMillis()).openConnection();
+                              if (hc.getResponseCode() == 200) {
+                                  BufferedReader hbr = new BufferedReader(new InputStreamReader(hc.getInputStream(), StandardCharsets.UTF_8));
+                                  StringBuilder hsb = new StringBuilder();
+                                  while ((line = hbr.readLine()) != null) hsb.append(line).append("\n");
+                                  hbr.close();
+
+                                  File tmp = new File(getFilesDir(), "index_tmp.html");
+                                  File target = new File(getFilesDir(), "index.html");
+                                  FileOutputStream fos = new FileOutputStream(tmp);
+                                  fos.write(hsb.toString().getBytes(StandardCharsets.UTF_8));
+                                  fos.close();
+                                  tmp.renameTo(target);
+
+                                  prefs.edit().putInt("ver", remoteVer).apply();
+                                  runOnUiThread(() -> {
+                                      Toast.makeText(this, "App Upgraded to v" + remoteVer, Toast.LENGTH_SHORT).show();
+                                      webView.loadUrl("file://" + target.getAbsolutePath());
+                                  });
+                              }
+                          }
+                      } catch (Exception ignored) {}
+                  }).start();
+              }
+
+              @Override
+              public void onBackPressed() {
+                  if (webView != null && webView.canGoBack()) {
+                      webView.goBack();
+                  } else {
+                      super.onBackPressed();
+                  }
+              }
+          }
+          EOF
+
+          "$BUILD_TOOLS/aapt2" link --manifest build/AndroidManifest.xml -I "$PLATFORM/android.jar" -A build/assets -o build/unaligned.apk --java build/gen
+          javac --release 8 -cp "$PLATFORM/android.jar" -d build/obj build/gen/$PKG_PATH/R.java build/src/$PKG_PATH/MainActivity.java
+          "$BUILD_TOOLS/d8" --lib "$PLATFORM/android.jar" --output build/dex $(find build/obj -name "*.class")
+          zip -j build/unaligned.apk build/dex/classes.dex
+          "$BUILD_TOOLS/zipalign" -f 4 build/unaligned.apk build/aligned.apk
+          "$BUILD_TOOLS/apksigner" sign --ks keystore/release.keystore --ks-pass pass:android123 --out "releases/$PROJ-v$VER.apk" build/aligned.apk
+
+          git config user.name "APK Forge Bot"
+          git config user.email "bot@apkforge.local"
+          git add keystore/release.keystore "releases/$PROJ-v$VER.apk"
+          git commit -m "Build $PROJ v$VER APK" || true
+          git push
+`;
+
+  function switchTab(name, btn) {
+    document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+    document.querySelectorAll('.nav button').forEach(b => b.classList.remove('active'));
+    document.getElementById('tab-' + name).classList.add('active');
+    btn.classList.add('active');
+    if (name === 'apps') renderProjects();
+  }
+
+  function loadSettings() {
+    const cfg = JSON.parse(localStorage.getItem('apkforge_cfg') || '{}');
+    if (cfg.user) document.getElementById('ghUser').value = cfg.user;
+    if (cfg.repo) document.getElementById('ghRepo').value = cfg.repo;
+    if (cfg.token) document.getElementById('ghToken').value = cfg.token;
+    return cfg;
+  }
+
+  function saveSettings() {
+    const cfg = {
+      user: document.getElementById('ghUser').value.trim(),
+      repo: document.getElementById('ghRepo').value.trim(),
+      token: document.getElementById('ghToken').value.trim()
+    };
+    localStorage.setItem('apkforge_cfg', JSON.stringify(cfg));
+    showStatus('setupStatus', 'Settings saved! Ab "1-Click Setup APK Build Engine" button dabayein.');
+  }
+
+  function showStatus(id, html) {
+    const el = document.getElementById(id);
+    el.innerHTML = html;
+    el.classList.add('show');
+  }
+
+  function toBase64(str) {
+    return btoa(unescape(encodeURIComponent(str)));
+  }
+
+  async function ghPutFile(cfg, path, contentStr, message) {
+    const url = `https://api.github.com/repos/${cfg.user}/${cfg.repo}/contents/${path}`;
+    let sha = null;
+    const check = await fetch(url, { headers: { Authorization: `Bearer ${cfg.token}` } });
+    if (check.ok) {
+      const existing = await check.json();
+      sha = existing.sha;
+    }
+    const body = { message, content: toBase64(contentStr) };
+    if (sha) body.sha = sha;
+
+    const res = await fetch(url, {
+      method: 'PUT',
+      headers: {
+        Authorization: `Bearer ${cfg.token}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify(body)
+    });
+    if (!res.ok) {
+      const err = await res.json();
+      throw new Error(err.message || 'GitHub upload failed');
+    }
+    return res.json();
+  }
+
+  async function installWorkflowEngine() {
+    const cfg = loadSettings();
+    if (!cfg.user || !cfg.repo || !cfg.token) {
+      showStatus('setupStatus', 'Pehle GitHub Username, Repo aur Token bharein.');
+      return;
+    }
+    try {
+      showStatus('setupStatus', 'APK Build Engine install ho raha hai...');
+      await ghPutFile(cfg, '.github/workflows/build-apk.yml', WORKFLOW_YAML, 'Setup APK Forge Workflow');
+      showStatus('setupStatus', 'Engine Ready! Ab "+ Build APK" tab me jakar koi bhi index.html convert karein.');
+    } catch (e) {
+      showStatus('setupStatus', 'Error: ' + e.message);
+    }
+  }
+
+  function handleFileSelect(e) {
+    const file = e.target.files[0];
+    if (!file) return;
+    document.getElementById('fileLabel').innerText = 'Selected: ' + file.name;
+    const reader = new FileReader();
+    reader.onload = ev => {
+      document.getElementById('htmlCode').value = ev.target.result;
+      if (!document.getElementById('appName').value) {
+        const clean = file.name.replace(/\.[^/.]+$/, '');
+        document.getElementById('appName').value = clean;
+        document.getElementById('packageName').value = 'com.app.' + clean.toLowerCase().replace(/[^a-z0-9]/g, '') + Math.floor(10 + Math.random()*89);
+      }
+    };
+    reader.readAsText(file);
+  }
+
+  async function triggerWorkflow(cfg, project) {
+    const url = `https://api.github.com/repos/${cfg.user}/${cfg.repo}/actions/workflows/build-apk.yml/dispatches`;
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${cfg.token}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        ref: 'main',
+        inputs: {
+          project_id: project.id,
+          app_name: project.appName,
+          package_name: project.packageName,
+          version_code: String(project.version)
+        }
+      })
+    });
+    if (!res.ok) {
+      const err = await res.text();
+      throw new Error('Workflow trigger failed: ' + err);
+    }
+  }
+
+  async function createAndBuildApp() {
+    const cfg = loadSettings();
+    if (!cfg.user || !cfg.repo || !cfg.token) {
+      showStatus('buildStatus', 'Pehle "Cloud Setup" tab me apna GitHub Repo & Token save karein.');
+      return;
+    }
+    const html = document.getElementById('htmlCode').value.trim();
+    const appName = document.getElementById('appName').value.trim() || 'My HTML App';
+    const version = parseInt(document.getElementById('versionCode').value || '1', 10);
+    const packageName = document.getElementById('packageName').value.trim() || ('com.apkforge.app' + Date.now());
+
+    if (!html) {
+      showStatus('buildStatus', 'Pehle index.html file select karein ya HTML code paste karein.');
+      return;
+    }
+
+    const projectId = 'app_' + Date.now().toString(36);
+    const rawHtmlUrl = `https://raw.githubusercontent.com/${cfg.user}/${cfg.repo}/main/projects/${projectId}/index.html`;
+    const versionJson = JSON.stringify({ version: version, html_url: rawHtmlUrl }, null, 2);
+    const apkDownloadUrl = `https://github.com/${cfg.user}/${cfg.repo}/raw/main/releases/${projectId}-v${version}.apk`;
+
+    try {
+      showStatus('buildStatus', 'Step 1/3: index.html cloud par upload ho raha hai...');
+      await ghPutFile(cfg, `projects/${projectId}/index.html`, html, `Add ${appName} HTML`);
+
+      showStatus('buildStatus', 'Step 2/3: Live OTA version.json set ho raha hai...');
+      await ghPutFile(cfg, `projects/${projectId}/version.json`, versionJson, `Init ${appName} v${version}`);
+
+      const project = { id: projectId, appName, packageName, version, html, apkDownloadUrl, updatedAt: new Date().toLocaleString() };
+      const projects = JSON.parse(localStorage.getItem('apkforge_projects') || '[]');
+      projects.unshift(project);
+      localStorage.setItem('apkforge_projects', JSON.stringify(projects));
+
+      showStatus('buildStatus', 'Step 3/3: Signed APK compile start ho gaya hai...');
+      await triggerWorkflow(cfg, project);
+
+      showStatus('buildStatus',
+        `<b>Build Started!</b> ~30-45 seconds me aapka signed APK ready ho jayega.<br>` +
+        `Project ID: <code>${projectId}</code><br>` +
+        `<a class="dl-link" href="${apkDownloadUrl}" target="_blank">Download Signed APK (v${version})</a>`
+      );
+    } catch (e) {
+      showStatus('buildStatus', 'Error: ' + e.message);
+    }
+  }
+
+  function renderProjects() {
+    const projects = JSON.parse(localStorage.getItem('apkforge_projects') || '[]');
+    document.getElementById('appCount').innerText = projects.length + ' Apps';
+    const list = document.getElementById('projectList');
+    if (!projects.length) {
+      list.innerHTML = '<p style="font-size:13px;color:var(--muted);">Abhi tak koi app nahi banaya gaya hai.</p>';
+      return;
+    }
+    list.innerHTML = projects.map(p => `
+      <div class="project-item">
+        <div class="project-top">
+          <div>
+            <div class="project-title">${p.appName} <span class="badge">v${p.version}</span></div>
+            <div class="project-meta">${p.packageName} • ${p.id}</div>
+          </div>
+        </div>
+        <div class="project-actions">
+          <button class="btn btn-accent btn-sm" onclick="openUpgradeModal('${p.id}')">Upgrade / Edit App</button>
+          <a class="dl-link" href="${p.apkDownloadUrl}" target="_blank">Download v${p.version} APK</a>
+        </div>
+      </div>
+    `).join('');
+  }
+
+  function openUpgradeModal(id) {
+    const projects = JSON.parse(localStorage.getItem('apkforge_projects') || '[]');
+    const p = projects.find(x => x.id === id);
+    if (!p) return;
+    activeUpgradeId = id;
+    document.getElementById('modalTitle').innerText = 'Upgrade: ' + p.appName;
+    document.getElementById('modalSub').innerText = `Current Version: v${p.version} • Package: ${p.packageName}`;
+    document.getElementById('upgradeHtmlCode').value = p.html || '';
+    document.getElementById('upgradeAppName').value = p.appName;
+    document.getElementById('upgradeStatus').classList.remove('show');
+    document.getElementById('upgradeModal').classList.add('open');
+  }
+
+  function closeModal() {
+    document.getElementById('upgradeModal').classList.remove('open');
+  }
+
+  function handleUpgradeFile(e) {
+    const file = e.target.files[0];
+    if (!file) return;
+    document.getElementById('upgradeFileLabel').innerText = 'Selected: ' + file.name;
+    const reader = new FileReader();
+    reader.onload = ev => {
+      document.getElementById('upgradeHtmlCode').value = ev.target.result;
+    };
+    reader.readAsText(file);
+  }
+
+  async function pushLiveOtaUpdate() {
+    const cfg = loadSettings();
+    const projects = JSON.parse(localStorage.getItem('apkforge_projects') || '[]');
+    const idx = projects.findIndex(x => x.id === activeUpgradeId);
+    if (idx === -1) return;
+
+    const p = projects[idx];
+    const newHtml = document.getElementById('upgradeHtmlCode').value.trim();
+    const nextVer = p.version + 1;
+    const rawHtmlUrl = `https://raw.githubusercontent.com/${cfg.user}/${cfg.repo}/main/projects/${p.id}/index.html`;
+    const versionJson = JSON.stringify({ version: nextVer, html_url: rawHtmlUrl }, null, 2);
+
+    try {
+      showStatus('upgradeStatus', 'Live OTA Update push ho raha hai...');
+      await ghPutFile(cfg, `projects/${p.id}/index.html`, newHtml, `OTA Update ${p.appName} v${nextVer}`);
+      await ghPutFile(cfg, `projects/${p.id}/version.json`, versionJson, `Bump OTA version to ${nextVer}`);
+
+      p.html = newHtml;
+      p.version = nextVer;
+      projects[idx] = p;
+      localStorage.setItem('apkforge_projects', JSON.stringify(projects));
+      renderProjects();
+
+      showStatus('upgradeStatus', `<b>Live OTA Update Done (v${nextVer})!</b> Jin phones me ye APK installed hai, unme app khulte hi apne aap naya version load ho jayega.`);
+    } catch (e) {
+      showStatus('upgradeStatus', 'Error: ' + e.message);
+    }
+  }
+
+  async function rebuildUpgradedApk() {
+    const cfg = loadSettings();
+    const projects = JSON.parse(localStorage.getItem('apkforge_projects') || '[]');
+    const idx = projects.findIndex(x => x.id === activeUpgradeId);
+    if (idx === -1) return;
+
+    const p = projects[idx];
+    const newHtml = document.getElementById('upgradeHtmlCode').value.trim();
+    const newName = document.getElementById('upgradeAppName').value.trim() || p.appName;
+    const nextVer = p.version + 1;
+    const rawHtmlUrl = `https://raw.githubusercontent.com/${cfg.user}/${cfg.repo}/main/projects/${p.id}/index.html`;
+    const versionJson = JSON.stringify({ version: nextVer, html_url: rawHtmlUrl }, null, 2);
+    const apkDownloadUrl = `https://github.com/${cfg.user}/${cfg.repo}/raw/main/releases/${p.id}-v${nextVer}.apk`;
+
+    try {
+      showStatus('upgradeStatus', 'Upgraded APK (v' + nextVer + ') build start ho raha hai...');
+      await ghPutFile(cfg, `projects/${p.id}/index.html`, newHtml, `Upgrade ${newName} v${nextVer}`);
+      await ghPutFile(cfg, `projects/${p.id}/version.json`, versionJson, `Version ${nextVer}`);
+
+      p.html = newHtml;
+      p.appName = newName;
+      p.version = nextVer;
+      p.apkDownloadUrl = apkDownloadUrl;
+      projects[idx] = p;
+      localStorage.setItem('apkforge_projects', JSON.stringify(projects));
+
+      await triggerWorkflow(cfg, p);
+      renderProjects();
+
+      showStatus('upgradeStatus',
+        `<b>Upgraded APK Build Started (v${nextVer})!</b> Same signature use hua hai isliye ye purane app ke upar install ho jayega.<br>` +
+        `<a class="dl-link" href="${apkDownloadUrl}" target="_blank">Download Upgraded APK (v${nextVer})</a>`
+      );
+    } catch (e) {
+      showStatus('upgradeStatus', 'Error: ' + e.message);
+    }
+  }
+
+  loadSettings();
+</script>
+</body>
+</html>
