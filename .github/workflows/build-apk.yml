@@ -1,0 +1,189 @@
+name: Build Signed OTA APK
+on:
+  workflow_dispatch:
+    inputs:
+      project_id:
+        required: true
+      app_name:
+        required: true
+      package_name:
+        required: true
+      version_code:
+        required: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Build & Sign Android APK
+        run: |
+          set -e
+          BUILD_TOOLS=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)
+          PLATFORM=$(ls -d "$ANDROID_HOME"/platforms/* | sort -V | tail -n 1)
+          PKG="${{ inputs.package_name }}"
+          PKG_PATH=$(echo "$PKG" | tr '.' '/')
+          PROJ="${{ inputs.project_id }}"
+          APP_NAME="${{ inputs.app_name }}"
+          VER="${{ inputs.version_code }}"
+          REPO="${{ github.repository }}"
+          OTA_URL="https://raw.githubusercontent.com/$REPO/main/projects/$PROJ/version.json"
+
+          mkdir -p build/src/$PKG_PATH build/assets build/res/values build/obj build/dex build/gen releases keystore
+
+          if [ ! -f keystore/release.keystore ]; then
+            keytool -genkeypair -v -keystore keystore/release.keystore -alias appkey               -keyalg RSA -keysize 2048 -validity 10000 -storepass android123 -keypass android123               -dname "CN=APKForge, OU=Mobile, O=Studio, L=India, S=Assam, C=IN"
+          fi
+
+          cp "projects/$PROJ/index.html" build/assets/index.html
+
+          cat <<EOF > build/AndroidManifest.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android"
+              package="$PKG"
+              android:versionCode="$VER"
+              android:versionName="1.$VER">
+              <uses-sdk android:minSdkVersion="21" android:targetSdkVersion="34" />
+              <uses-permission android:name="android.permission.INTERNET" />
+              <application android:label="$APP_NAME" android:usesCleartextTraffic="true" android:theme="@android:style/Theme.NoTitleBar">
+                  <activity android:name=".MainActivity" android:exported="true" android:configChanges="orientation|screenSize|keyboardHidden">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.LAUNCHER" />
+                      </intent-filter>
+                  </activity>
+              </application>
+          </manifest>
+          EOF
+
+          cat <<EOF > build/src/$PKG_PATH/MainActivity.java
+          package $PKG;
+
+          import android.app.Activity;
+          import android.content.Context;
+          import android.content.SharedPreferences;
+          import android.os.Bundle;
+          import android.webkit.WebSettings;
+          import android.webkit.WebView;
+          import android.webkit.WebViewClient;
+          import android.widget.Toast;
+          import org.json.JSONObject;
+          import java.io.BufferedReader;
+          import java.io.File;
+          import java.io.FileOutputStream;
+          import java.io.InputStreamReader;
+          import java.net.HttpURLConnection;
+          import java.net.URL;
+          import java.nio.charset.StandardCharsets;
+
+          public class MainActivity extends Activity {
+              private WebView webView;
+              private static final String VERSION_URL = "$OTA_URL";
+              private static final int BUILT_IN_VERSION = $VER;
+
+              @Override
+              protected void onCreate(Bundle savedInstanceState) {
+                  super.onCreate(savedInstanceState);
+                  webView = new WebView(this);
+                  setContentView(webView);
+
+                  WebSettings s = webView.getSettings();
+                  s.setJavaScriptEnabled(true);
+                  s.setDomStorageEnabled(true);
+                  s.setAllowFileAccess(true);
+                  s.setDatabaseEnabled(true);
+                  webView.setWebViewClient(new WebViewClient());
+
+                  loadLocalOrAsset();
+                  checkOtaUpdate();
+              }
+
+              private void loadLocalOrAsset() {
+                  File localHtml = new File(getFilesDir(), "index.html");
+                  if (localHtml.exists()) {
+                      webView.loadUrl("file://" + localHtml.getAbsolutePath());
+                  } else {
+                      webView.loadUrl("file:///android_asset/index.html");
+                  }
+              }
+
+              private void checkOtaUpdate() {
+                  new Thread(() -> {
+                      try {
+                          HttpURLConnection c = (HttpURLConnection) new URL(VERSION_URL + "?t=" + System.currentTimeMillis()).openConnection();
+                          c.setConnectTimeout(10000);
+                          c.setReadTimeout(10000);
+                          if (c.getResponseCode() != 200) return;
+
+                          BufferedReader br = new BufferedReader(new InputStreamReader(c.getInputStream(), StandardCharsets.UTF_8));
+                          StringBuilder sb = new StringBuilder();
+                          String line;
+                          while ((line = br.readLine()) != null) sb.append(line);
+                          br.close();
+
+                          JSONObject json = new JSONObject(sb.toString());
+                          int remoteVer = json.getInt("version");
+                          String htmlUrl = json.getString("html_url");
+
+                          SharedPreferences prefs = getSharedPreferences("ota_store", Context.MODE_PRIVATE);
+                          int currentVer = prefs.getInt("ver", BUILT_IN_VERSION);
+
+                          if (remoteVer > currentVer) {
+                              HttpURLConnection hc = (HttpURLConnection) new URL(htmlUrl + "?t=" + System.currentTimeMillis()).openConnection();
+                              if (hc.getResponseCode() == 200) {
+                                  BufferedReader hbr = new BufferedReader(new InputStreamReader(hc.getInputStream(), StandardCharsets.UTF_8));
+                                  StringBuilder hsb = new StringBuilder();
+                                  while ((line = hbr.readLine()) != null) hsb.append(line).append("
+");
+                                  hbr.close();
+
+                                  File tmp = new File(getFilesDir(), "index_tmp.html");
+                                  File target = new File(getFilesDir(), "index.html");
+                                  FileOutputStream fos = new FileOutputStream(tmp);
+                                  fos.write(hsb.toString().getBytes(StandardCharsets.UTF_8));
+                                  fos.close();
+                                  tmp.renameTo(target);
+
+                                  prefs.edit().putInt("ver", remoteVer).apply();
+                                  runOnUiThread(() -> {
+                                      Toast.makeText(this, "App Upgraded to v" + remoteVer, Toast.LENGTH_SHORT).show();
+                                      webView.loadUrl("file://" + target.getAbsolutePath());
+                                  });
+                              }
+                          }
+                      } catch (Exception ignored) {}
+                  }).start();
+              }
+
+              @Override
+              public void onBackPressed() {
+                  if (webView != null && webView.canGoBack()) {
+                      webView.goBack();
+                  } else {
+                      super.onBackPressed();
+                  }
+              }
+          }
+          EOF
+
+          "$BUILD_TOOLS/aapt2" link --manifest build/AndroidManifest.xml -I "$PLATFORM/android.jar" -A build/assets -o build/unaligned.apk --java build/gen
+          javac --release 8 -cp "$PLATFORM/android.jar" -d build/obj build/gen/$PKG_PATH/R.java build/src/$PKG_PATH/MainActivity.java
+          "$BUILD_TOOLS/d8" --lib "$PLATFORM/android.jar" --output build/dex $(find build/obj -name "*.class")
+          zip -j build/unaligned.apk build/dex/classes.dex
+          "$BUILD_TOOLS/zipalign" -f 4 build/unaligned.apk build/aligned.apk
+          "$BUILD_TOOLS/apksigner" sign --ks keystore/release.keystore --ks-pass pass:android123 --out "releases/$PROJ-v$VER.apk" build/aligned.apk
+
+          git config user.name "APK Forge Bot"
+          git config user.email "bot@apkforge.local"
+          git add keystore/release.keystore "releases/$PROJ-v$VER.apk"
+          git commit -m "Build $PROJ v$VER APK" || true
+          git push
