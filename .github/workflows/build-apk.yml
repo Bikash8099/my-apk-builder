@@ -50,24 +50,9 @@ jobs:
 
           cp "projects/$PROJ/index.html" build/assets/index.html
 
-          cat <<EOF > build/AndroidManifest.xml
-          <?xml version="1.0" encoding="utf-8"?>
-          <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-              package="$PKG"
-              android:versionCode="$VER"
-              android:versionName="1.$VER">
-              <uses-sdk android:minSdkVersion="21" android:targetSdkVersion="34" />
-              <uses-permission android:name="android.permission.INTERNET" />
-              <application android:label="$APP_NAME" android:usesCleartextTraffic="true" android:theme="@android:style/Theme.NoTitleBar">
-                  <activity android:name=".MainActivity" android:exported="true" android:configChanges="orientation|screenSize|keyboardHidden">
-                      <intent-filter>
-                          <action android:name="android.intent.action.MAIN" />
-                          <category android:name="android.intent.category.LAUNCHER" />
-                      </intent-filter>
-                  </activity>
-              </application>
-          </manifest>
-          EOF
+          printf '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n  <string name="app_name">%s</string>\n</resources>\n' "$APP_NAME" > build/res/values/strings.xml
+
+          printf '<?xml version="1.0" encoding="utf-8"?>\n<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="%s" android:versionCode="%s" android:versionName="1.%s">\n  <uses-sdk android:minSdkVersion="21" android:targetSdkVersion="34" />\n  <uses-permission android:name="android.permission.INTERNET" />\n  <application android:label="@string/app_name" android:usesCleartextTraffic="true" android:theme="@android:style/Theme.NoTitleBar">\n    <activity android:name=".MainActivity" android:exported="true" android:configChanges="orientation|screenSize|keyboardHidden">\n      <intent-filter>\n        <action android:name="android.intent.action.MAIN" />\n        <category android:name="android.intent.category.LAUNCHER" />\n      </intent-filter>\n    </activity>\n  </application>\n</manifest>\n' "$PKG" "$VER" "$VER" > build/AndroidManifest.xml
 
           cat <<EOF > build/src/$PKG_PATH/MainActivity.java
           package $PKG;
@@ -172,15 +157,18 @@ jobs:
           }
           EOF
 
-          "$BUILD_TOOLS/aapt2" link --manifest build/AndroidManifest.xml -I "$PLATFORM/android.jar" -A build/assets -o build/unaligned.apk --java build/gen
+          "$BUILD_TOOLS/aapt2" compile --dir build/res -o build/compiled_res.zip
+          "$BUILD_TOOLS/aapt2" link --manifest build/AndroidManifest.xml -I "$PLATFORM/android.jar" -A build/assets -o build/unaligned.apk --java build/gen build/compiled_res.zip
           javac --release 8 -cp "$PLATFORM/android.jar" -d build/obj build/gen/$PKG_PATH/R.java build/src/$PKG_PATH/MainActivity.java
           "$BUILD_TOOLS/d8" --lib "$PLATFORM/android.jar" --output build/dex $(find build/obj -name "*.class")
-          zip -j build/unaligned.apk build/dex/classes.dex
+          (cd build/dex && zip -u ../unaligned.apk classes.dex)
           "$BUILD_TOOLS/zipalign" -f 4 build/unaligned.apk build/aligned.apk
           "$BUILD_TOOLS/apksigner" sign --ks keystore/release.keystore --ks-pass pass:android123 --out "releases/$PROJ-v$VER.apk" build/aligned.apk
+          "$BUILD_TOOLS/apksigner" verify "releases/$PROJ-v$VER.apk"
 
           git config user.name "APK Forge Bot"
           git config user.email "bot@apkforge.local"
           git add keystore/release.keystore "releases/$PROJ-v$VER.apk"
           git commit -m "Build $PROJ v$VER APK" || true
-          git push
+          git pull --rebase origin main || true
+          git push origin main
