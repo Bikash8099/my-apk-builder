@@ -3,12 +3,16 @@ on:
   workflow_dispatch:
     inputs:
       project_id:
+        description: Project ID
         required: true
       app_name:
+        description: App Name
         required: true
       package_name:
+        description: Package Name
         required: true
       version_code:
+        description: Version Code
         required: true
 
 jobs:
@@ -31,7 +35,7 @@ jobs:
           BUILD_TOOLS=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)
           PLATFORM=$(ls -d "$ANDROID_HOME"/platforms/* | sort -V | tail -n 1)
           PKG="${{ inputs.package_name }}"
-          PKG_PATH=$(echo "$PKG" | tr '.' '/')
+          PKG_PATH=$(echo "$PKG" | tr "." "/")
           PROJ="${{ inputs.project_id }}"
           APP_NAME="${{ inputs.app_name }}"
           VER="${{ inputs.version_code }}"
@@ -41,7 +45,7 @@ jobs:
           mkdir -p build/src/$PKG_PATH build/assets build/res/values build/obj build/dex build/gen releases keystore
 
           if [ ! -f keystore/release.keystore ]; then
-            keytool -genkeypair -v -keystore keystore/release.keystore -alias appkey               -keyalg RSA -keysize 2048 -validity 10000 -storepass android123 -keypass android123               -dname "CN=APKForge, OU=Mobile, O=Studio, L=India, S=Assam, C=IN"
+            keytool -genkeypair -v -keystore keystore/release.keystore -alias appkey -keyalg RSA -keysize 2048 -validity 10000 -storepass android123 -keypass android123 -dname "CN=APKForge, OU=Mobile, O=Studio, L=India, S=Assam, C=IN"
           fi
 
           cp "projects/$PROJ/index.html" build/assets/index.html
@@ -67,7 +71,6 @@ jobs:
 
           cat <<EOF > build/src/$PKG_PATH/MainActivity.java
           package $PKG;
-
           import android.app.Activity;
           import android.content.Context;
           import android.content.SharedPreferences;
@@ -95,14 +98,12 @@ jobs:
                   super.onCreate(savedInstanceState);
                   webView = new WebView(this);
                   setContentView(webView);
-
                   WebSettings s = webView.getSettings();
                   s.setJavaScriptEnabled(true);
                   s.setDomStorageEnabled(true);
                   s.setAllowFileAccess(true);
                   s.setDatabaseEnabled(true);
                   webView.setWebViewClient(new WebViewClient());
-
                   loadLocalOrAsset();
                   checkOtaUpdate();
               }
@@ -123,36 +124,32 @@ jobs:
                           c.setConnectTimeout(10000);
                           c.setReadTimeout(10000);
                           if (c.getResponseCode() != 200) return;
-
                           BufferedReader br = new BufferedReader(new InputStreamReader(c.getInputStream(), StandardCharsets.UTF_8));
                           StringBuilder sb = new StringBuilder();
                           String line;
                           while ((line = br.readLine()) != null) sb.append(line);
                           br.close();
-
                           JSONObject json = new JSONObject(sb.toString());
                           int remoteVer = json.getInt("version");
                           String htmlUrl = json.getString("html_url");
-
                           SharedPreferences prefs = getSharedPreferences("ota_store", Context.MODE_PRIVATE);
                           int currentVer = prefs.getInt("ver", BUILT_IN_VERSION);
-
                           if (remoteVer > currentVer) {
                               HttpURLConnection hc = (HttpURLConnection) new URL(htmlUrl + "?t=" + System.currentTimeMillis()).openConnection();
                               if (hc.getResponseCode() == 200) {
                                   BufferedReader hbr = new BufferedReader(new InputStreamReader(hc.getInputStream(), StandardCharsets.UTF_8));
                                   StringBuilder hsb = new StringBuilder();
-                                  while ((line = hbr.readLine()) != null) hsb.append(line).append("
-");
+                                  while ((line = hbr.readLine()) != null) {
+                                      hsb.append(line);
+                                      hsb.append((char) 10);
+                                  }
                                   hbr.close();
-
                                   File tmp = new File(getFilesDir(), "index_tmp.html");
                                   File target = new File(getFilesDir(), "index.html");
                                   FileOutputStream fos = new FileOutputStream(tmp);
                                   fos.write(hsb.toString().getBytes(StandardCharsets.UTF_8));
                                   fos.close();
                                   tmp.renameTo(target);
-
                                   prefs.edit().putInt("ver", remoteVer).apply();
                                   runOnUiThread(() -> {
                                       Toast.makeText(this, "App Upgraded to v" + remoteVer, Toast.LENGTH_SHORT).show();
